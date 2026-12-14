@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<atem:parameter name="viewport" content="width=device-width, initial-scale=1">
+<title>工作記憶容量 Working Memory Capacity</title>
+<style>
+:root{--bg:#141021;--card:#1e1832;--card2:#2a2145;--ink:#f1edff;--mut:#b3a8d9;--acc:#b388ff;--acc2:#69f0ae;--bad:#ff8a80;--line:#3d3163}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:radial-gradient(1000px 500px at 85% -10%,#372a63,var(--bg));color:var(--ink);line-height:1.55}
+.wrap{max-width:980px;margin:0 auto;padding:18px 14px 40px}
+h1{font-size:1.7rem;margin:.2em 0}.sub{color:var(--mut);margin:.2em 0 1em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+h2{font-size:1.12rem;margin:.1em 0 .6em;color:var(--acc)}
+button{background:var(--acc);color:#1d0f38;border:0;border-radius:10px;padding:11px 18px;font-size:1rem;font-weight:700;cursor:pointer}
+button.ghost{background:var(--card2);color:var(--ink);border:1px solid var(--line)}
+button:active{transform:scale(.98)}button:disabled{opacity:.45;cursor:default}
+label{display:block;color:var(--mut);font-size:.9rem;margin:8px 0 2px}
+input[type=range]{width:100%}select,input[type=number]{background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px;width:100%;font-size:1rem}
+.grid{display:grid;grid-template-columns:1fr;gap:12px}@media(min-width:700px){.grid{grid-template-columns:1fr 1fr}.grid3{grid-template-columns:repeat(3,1fr)}}
+.bar{height:10px;background:#0d0a18;border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));width:0%}
+table{width:100%;border-collapse:collapse;font-size:.92rem}th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}th{color:var(--mut)}
+canvas{width:100%;height:auto;background:#0d0a18;border-radius:12px;border:1px solid var(--line)}
+.mut{color:var(--mut);font-size:.9rem}
+#stage{position:relative;width:min(92vw,460px);aspect-ratio:1;margin:12px auto;background:#0d0a18;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.sq{position:absolute;width:13%;aspect-ratio:1;border-radius:18%;transform:translate(-50%,-50%);border:2px solid rgba(255,255,255,.25)}
+.fix{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:2rem;color:var(--mut)}
+.row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}.row button{min-width:150px;padding:14px}
+.kpi{font-size:1.45rem;font-weight:800;color:var(--acc2)}
+footer{color:var(--mut);font-size:.83rem;border-top:1px solid var(--line);padding-top:12px;margin-top:22px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🧠 工作記憶容量</h1>
+<p class="sub">Working Memory Capacity — 變化偵測任務估計 Cowan's K，並比較「槽位模型」與「資源模型」。</p>
+
+<div class="card">
+<h2>模型</h2>
+<p class="mut">每試次呈現 N 個彩色方塊（集合大小 N=2,4,6,8），短暫延遲後只探測其中一個位置，判斷顏色相同或不同（單探測設計）。
+命中率 H 與假警報率 F 給出 Cowan's K = N(H−F)；Pashler's K = N(H−F)/(1−F)。
+<b>槽位模型</b>：容量 K 個離散槽位，探測物被記住的機率 s=min(1,K/N)，H=s+(1−s)g、F=(1−s)g（g 為猜測率）——預測 K 估計在 N 超過容量後趨於平台。
+<b>資源模型</b>：連續資源被 N 個項目瓜分，辨別力 δ=A/√N，H=Φ(δ/2−c)、F=Φ(−δ/2−c)——預測表現隨 N 平滑下降、無平台。
+兩模型以二項概似擬合（網格搜尋＋局部精修），以 AIC/BIC 與 Akaike 權重比較。</p>
+</div>
+
+<div class="card">
+<h2>① 變化偵測任務</h2>
+<div class="grid grid3">
+<div><label>每集合大小試次數</label><select id="trialsPer"><option>6</option><option selected>10</option><option>16</option></select></div>
+<div><label>呈現時間</label><select id="sampleMs"><option value="500">500 ms</option><option value="1000" selected>1000 ms</option><option value="2000">2000 ms</option></select></div>
+<div><label>&nbsp;</label><button id="startBtn">開始任務</button></div>
+</div>
+<p class="mut" id="progressText">尚未開始。記住所有方塊的顏色與位置；探測時只有一個方塊出現，判斷它的顏色與原來相同還是不同。</p>
+<div class="bar"><i id="progBar"></i></div>
+<div id="stage"><div class="fix" id="fix">+</div></div>
+<div class="row">
+<button class="ghost" id="btnSame" disabled>相同</button>
+<button class="ghost" id="btnDiff" disabled>不同</button>
+</div>
+<p class="mut" id="feedback" style="text-align:center"></p>
+<div id="ownResult"></div>
+<canvas id="cvPlot" width="880" height="400" hidden></canvas>
+</div>
+
+<div class="card">
+<h2>② 模擬觀察者：參數恢復與模型比較</h2>
+<div class="grid">
+<div><label>真實模型</label><select id="simModel"><option value="slot">槽位模型（slot）</option><option value="resource">資源模型（resource）</option></select></div>
+<div><label id="simParamLabel">真實容量 K：<b id="vParam">3.5</b></label><input type="range" id="simParam" min="1" max="7" step="0.25" value="3.5"></div>
+<div><label>每集合大小試次數：<b id="vTrials">200</b></label><input type="range" id="simTrials" min="20" max="600" step="20" value="200"></div>
+<div><label>重複模擬次數（模型選擇正確率）</label><select id="simReps"><option>1</option><option selected>20</option><option>50</option></select></div>
+</div>
+<p><button id="simBtn">執行模擬</button></p>
+<div id="simOut"></div>
+</div>
+
+<div class="card">
+<h2>如何解讀</h2>
+<p class="mut">典型成人視覺工作記憶容量約 3–4 個項目。若 K 估計隨 N 上升後在約 3.5 處形成平台，支持槽位觀點；
+若表現隨 N 平滑衰減且無平台，支持資源觀點。實務上兩模型常非常接近，少量試次下 AIC 差異小、模型選擇不穩定——
+請用上方模擬調整試次數，親自看模型選擇正確率如何隨資料量上升（參數／模型恢復檢驗）。</p>
+</div>
+
+<footer>免責聲明：本網站為非營利教育用途，僅供教學與研究方法示範；心理學結果僅供教學、非診斷，不構成任何臨床或認知能力評估。</footer>
+</div>
+
+<script>
+"use strict";
+function createRng(seed){let s=(seed>>>0)||1;return function(){s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
+const SET_SIZES=[2,4,6,8];
+const COLORS=["#ef5350","#42a5f5","#66bb6a","#ffee58","#ab47bc","#ffa726","#26c6da","#ec407a","#9ccc65","#5c6bc0"];
+function erf(x){const s=x<0?-1:1;x=Math.abs(x);const t=1/(1+0.3275911*x);
+  const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return s*y;}
+function normCdf(x){return 0.5*(1+erf(x/Math.SQRT2));}
+function normInv(p){ // Acklam approximation
+  if(p<=0)return -Infinity;if(p>=1)return Infinity;
+  const a=[-3.969683028665376e+01,2.209460984245205e+02,-2.759285984469534e+02,1.383577518672690e+02,-3.066479806614716e+01,2.506628277459239e+00];
+  const b=[-5.447609879822406e+01,1.615858368580409e+02,-1.556989798598866e+02,6.680131188771972e+01,-1.328068155288572e+01];
+  const c=[-7.784894002430293e-03,-3.223964580411365e-01,-2.400758277161838e+00,-2.549732539343734e+00,4.374664141464968e+00,2.938163982698783e+00];
+  const d=[7.784695709041462e-03,3.224671290700398e-01,2.445134137142996e+00,3.754408661907416e+00];
+  const plow=0.02425,phigh=1-plow;let q,r;
+  if(p<plow){q=Math.sqrt(-2*Math.log(p));return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);}
+  if(p<=phigh){q=p-0.5;r=q*q;return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1);}
+  q=Math.sqrt(-2*Math.log(1-p));return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);
+}
+function cowanK(N,H,F){return N*(H-F);}
+function pashlerK(N,H,F){return F>=1?null:N*(H-F)/(1-F);}
+function dPrime(H,F,nChange,nSame){ // log-linear correction
+  const h=(H*nChange+0.5)/(nChange+1), f=(F*nSame+0.5)/(nSame+1);
+  return normInv(h)-normInv(f);
+}
+// Model predictions {H,F}
+function slotPredict(N,K,g){const s=Math.min(1,K/N);return {H:s+(1-s)*g,F:(1-s)*g,s:s};}
+function resourcePredict(N,A,c){const delta=A/Math.sqrt(N);return {H:normCdf(delta/2-c),F:normCdf(-delta/2-c),delta:delta};}
+// data: [{N, hits, nChange, falseAlarms, nSame}]
+function binomialLogLik(data,predict){
+  let ll=0;
+  for(const d of data){
+    const pr=predict(d.N);
+    const H=Math.min(1-1e-9,Math.max(1e-9,pr.H)),F=Math.min(1-1e-9,Math.max(1e-9,pr.F));
+    ll+=d.hits*Math.log(H)+(d.nChange-d.hits)*Math.log(1-H)
+       +d.falseAlarms*Math.log(F)+(d.nSame-d.falseAlarms)*Math.log(1-F);
+  }
+  return ll;
+}
+function gridFit(data,predictOf,grid1,grid2){
+  let best=null;
+  for(const a of grid1)for(const b of grid2){
+    const ll=binomialLogLik(data,N=>predictOf(N,a,b));
+    if(!best||ll>best.logLik)best={p1:a,p2:b,logLik:ll};
+  }
+  // local refinement rounds
+  let step1=(grid1[1]-grid1[0]),step2=(grid2[1]-grid2[0]);
+  for(let round=0;round<4;round++){
+    step1/=4;step2/=4;
+    for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++){
+      const a=best.p1+i*step1,b=best.p2+j*step2;
+      if(a<grid1[0]||a>grid1[grid1.length-1]||b<grid2[0]||b>grid2[grid2.length-1])continue;
+      const ll=binomialLogLik(data,N=>predictOf(N,a,b));
+      if(ll>best.logLik)best={p1:a,p2:b,logLik:ll};
+    }
+  }
+  return best;
+}
+function range(a,b,step){const out=[];for(let x=a;x<=b+1e-9;x+=step)out.push(Math.round(x*1e6)/1e6);return out;}
+function fitModels(data){
+  const totalTrials=data.reduce((s,d)=>s+d.nChange+d.nSame,0);
+  const slot=gridFit(data,(N,K,g)=>slotPredict(N,K,g),range(0,10,0.1),range(0,0.95,0.025));
+  const res=gridFit(data,(N,A,c)=>resourcePredict(N,A,c),range(0,10,0.1),range(-1.5,1.5,0.05));
+  const mk=(name,fit,params)=>({name:name,params:params,logLik:fit.logLik,k:2,
+    aic:4-2*fit.logLik,bic:2*Math.log(totalTrials)-2*fit.logLik});
+  const models=[mk("槽位模型 slot",slot,{K:slot.p1,g:slot.p2}),
+                mk("資源模型 resource",res,{A:res.p1,c:res.p2})];
+  const minAic=Math.min(models[0].aic,models[1].aic);
+  let sum=0;models.forEach(m=>{m.weight=Math.exp(-0.5*(m.aic-minAic));sum+=m.weight;});
+  models.forEach(m=>m.weight/=sum);
+  models.sort((a,b)=>a.aic-b.aic);
+  return {models:models,winner:models[0].name.includes("slot")?"slot":"resource",
+          deltaAic:Math.abs(models[0].aic-models[1].aic),totalTrials:totalTrials};
+}
+function summarize(data){
+  return data.map(d=>{
+    const H=d.nChange?d.hits/d.nChange:0,F=d.nSame?d.falseAlarms/d.nSame:0;
+    return {N:d.N,H:H,F:F,cowanK:cowanK(d.N,H,F),pashlerK:pashlerK(d.N,H,F),
+            dPrime:dPrime(H,F,d.nChange,d.nSame),nChange:d.nChange,nSame:d.nSame};
+  });
+}
+function simulateObserver(model,param,trialsPerSize,seed,extra){
+  const rng=createRng(seed);extra=extra||{};
+  const g=extra.g!=null?extra.g:0.25, c=extra.c!=null?extra.c:0;
+  return SET_SIZES.map(N=>{
+    const pr=model==="slot"?slotPredict(N,param,g):resourcePredict(N,param,c);
+    const nChange=Math.floor(trialsPerSize/2),nSame=trialsPerSize-nChange;
+    let hits=0,fa=0;
+    for(let i=0;i<nChange;i++)if(rng()<pr.H)hits++;
+    for(let i=0;i<nSame;i++)if(rng()<pr.F)fa++;
+    return {N:N,hits:hits,nChange:nChange,falseAlarms:fa,nSame:nSame};
+  });
+}
+function runSimulation(model,param,trialsPerSize,reps,seed){
+  let correct=0;const estimates=[];
+  for(let r=0;r<reps;r++){
+    const data=simulateObserver(model,param,trialsPerSize,seed+r*7919);
+    const fit=fitModels(data);
+    if(fit.winner===model)correct++;
+    const m=fit.models.find(m=>m.name.includes(model));
+    estimates.push(model==="slot"?m.params.K:m.params.A);
+  }
+  const firstData=simulateObserver(model,param,trialsPerSize,seed);
+  return {model:model,param:param,reps:reps,correct:correct,accuracy:correct/reps,
+    meanEstimate:estimates.reduce((s,v)=>s+v,0)/estimates.length,
+    firstData:firstData,firstFit:fitModels(firstData),firstSummary:summarize(firstData)};
+}
+// Trial generation for the human task
+function generateTrial(rng,N){
+  const cells=[]; // 4x4 grid positions (%)
+  for(let r=0;r<4;r++)for(let c=0;c<4;c++)cells.push({x:14+c*24,y:14+r*24});
+  for(let i=cells.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));const t=cells[i];cells[i]=cells[j];cells[j]=t;}
+  const colorIdx=COLORS.map((_,i)=>i);
+  for(let i=colorIdx.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));const t=colorIdx[i];colorIdx[i]=colorIdx[j];colorIdx[j]=t;}
+  const items=cells.slice(0,N).map((pos,i)=>({x:pos.x,y:pos.y,color:colorIdx[i]}));
+  const probeIdx=Math.floor(rng()*N);
+  const changed=rng()<0.5;
+  let probeColor=items[probeIdx].color;
+  if(changed){const others=colorIdx.slice(N);probeColor=others[Math.floor(rng()*others.length)];}
+  return {N:N,items:items,probeIdx:probeIdx,changed:changed,probeColor:probeColor};
+}
+function generateSession(seed,trialsPerSize){
+  const rng=createRng(seed);const trials=[];
+  SET_SIZES.forEach(N=>{for(let i=0;i<trialsPerSize;i++)trials.push(generateTrial(rng,N));});
+  for(let i=trials.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));const t=trials[i];trials[i]=trials[j];trials[j]=t;}
+  return trials;
+}
+function dataFromResponses(trials,responses){ // responses: boolean "said different"
+  return SET_SIZES.map(N=>{
+    let hits=0,nChange=0,fa=0,nSame=0;
+    trials.forEach((t,i)=>{
+      if(t.N!==N||responses[i]==null)return;
+      if(t.changed){nChange++;if(responses[i])hits++;}
+      else{nSame++;if(responses[i])fa++;}
+    });
+    return {N:N,hits:hits,nChange:nChange,falseAlarms:fa,nSame:nSame};
+  });
+}
+// ---------- UI ----------
+const $=id=>document.getElementById(id);
+let state={trials:[],responses:[],idx:0,phase:"idle",timers:[]};
+function clearTimers(){state.timers.forEach(clearTimeout);state.timers=[];}
+function later(fn,ms){state.timers.push(setTimeout(fn,ms));}
+function renderItems(items,probeOnly){
+  const stage=$("stage");
+  stage.querySelectorAll(".sq").forEach(e=>e.remove());
+  $("fix").style.display=items.length?"none":"block";
+  items.forEach(it=>{
+    const d=document.createElement("div");d.className="sq";
+    d.style.left=it.x+"%";d.style.top=it.y+"%";d.style.background=COLORS[it.color];
+    stage.appendChild(d);
+  });
+}
+function runTrial(){
+  const t=state.trials[state.idx];
+  if(!t){finishTask();return;}
+  $("btnSame").disabled=true;$("btnDiff").disabled=true;$("feedback").textContent="";
+  $("progressText").textContent="第 "+(state.idx+1)+" / "+state.trials.length+" 試次（集合大小 "+t.N+"）";
+  $("progBar").style.width=(100*state.idx/state.trials.length)+"%";
+  state.phase="fixation";renderItems([]);
+  later(()=>{
+    state.phase="sample";renderItems(t.items);
+    later(()=>{
+      state.phase="delay";renderItems([]);
+      later(()=>{
+        state.phase="probe";
+        const p=t.items[t.probeIdx];
+        renderItems([{x:p.x,y:p.y,color:t.probeColor}]);
+        $("btnSame").disabled=false;$("btnDiff").disabled=false;
+      },900);
+    },parseInt($("sampleMs").value,10));
+  },600);
+}
+function respond(saidDiff){
+  if(state.phase!=="probe")return;
+  const t=state.trials[state.idx];
+  state.responses[state.idx]=saidDiff;
+  const correct=saidDiff===t.changed;
+  $("feedback").textContent=correct?"✓ 正確":"✗ 錯誤（其實是"+(t.changed?"不同":"相同")+"）";
+  $("btnSame").disabled=true;$("btnDiff").disabled=true;state.phase="feedback";state.idx++;
+  later(runTrial,650);
+}
+function summaryTable(summary){
+  let h="<table><tr><th>集合大小 N</th><th>命中率 H</th><th>假警報 F</th><th>Cowan's K</th><th>Pashler's K</th><th>d′</th></tr>";
+  summary.forEach(s=>{h+="<tr><td>"+s.N+"</td><td>"+s.H.toFixed(2)+"</td><td>"+s.F.toFixed(2)+"</td><td>"+s.cowanK.toFixed(2)+"</td><td>"+(s.pashlerK==null?"—":s.pashlerK.toFixed(2))+"</td><td>"+s.dPrime.toFixed(2)+"</td></tr>";});
+  return h+"</table>";
+}
+function modelTable(fit){
+  let h="<table><tr><th>模型</th><th>參數</th><th>log L</th><th>AIC</th><th>BIC</th><th>Akaike 權重</th></tr>";
+  fit.models.forEach(m=>{
+    const ps=m.params.K!=null?("K="+m.params.K.toFixed(2)+", g="+m.params.g.toFixed(2)):("A="+m.params.A.toFixed(2)+", c="+m.params.c.toFixed(2));
+    h+="<tr><td>"+m.name+"</td><td>"+ps+"</td><td>"+m.logLik.toFixed(1)+"</td><td>"+m.aic.toFixed(1)+"</td><td>"+m.bic.toFixed(1)+"</td><td>"+m.weight.toFixed(3)+"</td></tr>";
+  });
+  return h+"</table>";
+}
+function drawPlot(summary,fit){
+  const cv=$("cvPlot");cv.hidden=false;const ctx=cv.getContext&&cv.getContext("2d");if(!ctx)return;
+  const W=cv.width,H=cv.height,pad=56;ctx.clearRect(0,0,W,H);
+  const slot=fit.models.find(m=>m.params.K!=null),res=fit.models.find(m=>m.params.A!=null);
+  const kOf=(pr,N)=>N*(pr.H-pr.F);
+  let ymax=4;summary.forEach(s=>ymax=Math.max(ymax,s.cowanK));
+  ymax=Math.ceil(ymax+0.5);
+  const X=N=>pad+(W-2*pad)*(N-1)/8, Y=k=>H-pad-(H-2*pad)*k/ymax;
+  ctx.strokeStyle="#3d3163";ctx.beginPath();ctx.moveTo(pad,H-pad);ctx.lineTo(W-pad,H-pad);ctx.moveTo(pad,pad/2);ctx.lineTo(pad,H-pad);ctx.stroke();
+  const curve=(fn,color)=>{ctx.strokeStyle=color;ctx.lineWidth=2.5;ctx.beginPath();
+    for(let N=1;N<=9;N+=0.1){const k=fn(N);N===1?ctx.moveTo(X(N),Y(k)):ctx.lineTo(X(N),Y(k));}ctx.stroke();};
+  curve(N=>kOf(slotPredict(N,slot.params.K,slot.params.g),N),"#b388ff");
+  curve(N=>kOf(resourcePredict(N,res.params.A,res.params.c),N),"#69f0ae");
+  summary.forEach(s=>{ctx.fillStyle="#ffd166";ctx.beginPath();ctx.arc(X(s.N),Y(Math.max(0,s.cowanK)),7,0,7);ctx.fill();});
+  ctx.fillStyle="#b3a8d9";ctx.font="14px system-ui";
+  ctx.fillText("Cowan's K 估計 vs 集合大小 N（黃點＝資料，紫＝槽位模型，綠＝資源模型）",pad,26);
+  SET_SIZES.forEach(N=>ctx.fillText("N="+N,X(N)-14,H-16));
+  ctx.fillText("K="+ymax,6,Y(ymax)+4);
+}
+function finishTask(){
+  state.phase="done";renderItems([]);
+  $("progressText").textContent="任務完成（"+state.trials.length+" 試次）。";
+  $("progBar").style.width="100%";
+  const data=dataFromResponses(state.trials,state.responses);
+  const summary=summarize(data),fit=fitModels(data);
+  const slot=fit.models.find(m=>m.params.K!=null);
+  $("ownResult").innerHTML="<p>槽位模型容量估計 <span class='kpi'>K = "+slot.params.K.toFixed(2)+"</span>"+
+    "；模型比較勝出：<b>"+fit.models[0].name+"</b>（ΔAIC="+fit.deltaAic.toFixed(1)+"，權重 "+fit.models[0].weight.toFixed(2)+"）</p>"+
+    summaryTable(summary)+modelTable(fit)+
+    "<p class='mut'>試次少時 K 估計與模型選擇都很不穩定，請參考下方模擬。</p>";
+  drawPlot(summary,fit);
+}
+$("startBtn").addEventListener("click",()=>{
+  clearTimers();
+  state.trials=generateSession(Date.now()%100000,parseInt($("trialsPer").value,10));
+  state.responses=new Array(state.trials.length).fill(null);state.idx=0;
+  $("ownResult").innerHTML="";$("cvPlot").hidden=true;runTrial();
+});
+$("btnSame").addEventListener("click",()=>respond(false));
+$("btnDiff").addEventListener("click",()=>respond(true));
+$("simModel").addEventListener("change",e=>{
+  const slot=e.target.value==="slot";
+  $("simParamLabel").innerHTML=(slot?"真實容量 K：":"真實資源 A：")+"<b id='vParam'>"+$("simParam").value+"</b>";
+});
+$("simParam").addEventListener("input",e=>{const v=$("vParam");if(v)v.textContent=e.target.value;});
+$("simTrials").addEventListener("input",e=>{$("vTrials").textContent=e.target.value;});
+$("simBtn").addEventListener("click",()=>{
+  const model=$("simModel").value,param=parseFloat($("simParam").value),
+        trials=parseInt($("simTrials").value,10),reps=parseInt($("simReps").value,10);
+  $("simOut").innerHTML="<p class='mut'>模擬與擬合中…</p>";
+  setTimeout(()=>{
+    const r=runSimulation(model,param,trials,reps,31415);
+    $("simOut").innerHTML=
+     "<p>模型選擇正確率 <span class='kpi'>"+r.correct+"/"+r.reps+"（"+Math.round(r.accuracy*100)+"%）</span>"+
+     "；"+(model==="slot"?"K":"A")+" 平均恢復估計 "+r.meanEstimate.toFixed(2)+"（真實值 "+param+"）</p>"+
+     "<p class='mut'>以下為第一次模擬的資料與擬合：</p>"+
+     summaryTable(r.firstSummary)+modelTable(r.firstFit);
+    drawPlot(r.firstSummary,r.firstFit);
+  },30);
+});
+window.__app={createRng,SET_SIZES,COLORS,normCdf,normInv,cowanK,pashlerK,dPrime,slotPredict,resourcePredict,
+ binomialLogLik,fitModels,summarize,simulateObserver,runSimulation,generateTrial,generateSession,dataFromResponses,state};
+</script>
+</body>
+</html>
+</atem:parameter>
+</atem:invoke>
+</atem:function_calls>
